@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TypeScript Hello World</title>
+  </head>
+  <body>
+    <h1>TypeScript Hello World</h1>
+    <button id="send-btn" type="button" hidden>Fake Fetchを送信</button>
+    <p id="status"></p>
+
+    <script id="ts-code" type="text/typescript">
+      const message: string = "Hello, world!";
+      console.log(message);
+    </script>
+
+    <script type="module">
+      import * as ts from "https://esm.sh/typescript@5.9.2";
+
+      const tsCode =
+        document.querySelector("#ts-code")?.textContent ?? "";
+
+      const jsCode = ts.transpileModule(tsCode, {
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2020,
+          module: ts.ModuleKind.ES2020,
+        },
+      }).outputText;
+
+      // CompileしたJavaScriptを実行
+      new Function(jsCode)();
+    </script>
+
+    <script type="module">
+      const statusEl = document.querySelector("#status");
+      const sendBtn = document.querySelector("#send-btn");
+
+      const setSendButtonVisible = (visible) => {
+        if (sendBtn) {
+          sendBtn.hidden = !visible;
+        }
+      };
+
+      const setStatus = (message) => {
+        if (statusEl) {
+          statusEl.textContent = message;
+        }
+      };
+
+      const registerServiceWorker = async () => {
+        setSendButtonVisible(false);
+
+        if (!("serviceWorker" in navigator)) {
+          setStatus("Service Worker非対応ブラウザです。");
+          return;
+        }
+
+        const registration = await navigator.serviceWorker.register(
+          "./intercept-sw.js"
+        );
+        await navigator.serviceWorker.ready;
+
+        if (!navigator.serviceWorker.controller) {
+          setStatus(
+            "Service Workerを登録しました。ページを再読み込みするとfetchがSW経由になります。"
+          );
+          setSendButtonVisible(false);
+        } else {
+          setStatus("Service Workerが有効です。");
+          setSendButtonVisible(true);
+        }
+
+        console.log("Service Worker registration:", registration);
+      };
+
+      const sendFakeFetch = async () => {
+        const payload = {
+          message: "Hello from main process",
+          sentAt: new Date().toISOString(),
+        };
+
+        const response = await fetch("/demo/fake-api", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await response.json();
+        console.log("Main process received response:", data);
+        setStatus("fetch送信完了。Networkタブで確認できます。");
+      };
+
+      sendBtn?.addEventListener("click", () => {
+        sendFakeFetch().catch((error) => {
+          console.error("Fake fetch failed:", error);
+          setStatus("fetch送信に失敗しました。コンソールを確認してください。");
+        });
+      });
+
+      registerServiceWorker().catch((error) => {
+        console.error("Service Worker registration failed:", error);
+        setStatus("Service Worker登録に失敗しました。");
+      });
+    </script>
+  </body>
+</html>
